@@ -99,6 +99,16 @@ button,input{font:inherit;color:inherit}
 .plist .amt{font-weight:700;color:var(--focus);white-space:nowrap}
 .paid{background:none;border:1px solid var(--rule);border-radius:8px;padding:6px 10px;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
 .paid:hover{border-color:var(--in);color:var(--in)}
+.prow{display:grid;grid-template-columns:1fr 120px auto;gap:8px;align-items:center}
+.prow input{background:var(--field);border:1px solid var(--rule);border-radius:10px;padding:9px 10px;width:100%;min-width:0}
+.prow .rm{background:none;border:0;color:var(--muted);cursor:pointer;font-size:18px;padding:4px 6px;border-radius:6px}
+.prow .rm:hover{color:var(--out)}
+.prow.settled input{opacity:.6}
+.dueTop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.dueLeft{font-size:13px;color:var(--muted);margin:0}
+.dueLeft.err{color:var(--out)}
+.addp{background:none;border:1px dashed var(--rule);border-radius:10px;padding:8px;font-weight:600;font-size:14px;cursor:pointer;color:var(--ink)}
+.addp:disabled{opacity:.45;cursor:default}
 .close{display:flex;justify-content:space-between;padding:10px 14px 12px 58px;font-weight:700}
 .close span:first-child{font-weight:500;color:var(--muted)}
 .close .neg{color:var(--out)}
@@ -155,15 +165,11 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
       <label class="f"><span>What for</span><input id="note" type="text" maxlength="120" placeholder="Groceries, petrol, salary…"></label>
       <fieldset class="due" id="dueBox">
         <legend>Money to get back</legend>
-        <div class="seg">
-          <label><input type="radio" name="due" value="none" checked><span>No</span></label>
-          <label><input type="radio" name="due" value="full"><span>Full amount</span></label>
-          <label><input type="radio" name="due" value="part"><span>Part of it</span></label>
+        <div id="dueRows" style="display:grid;gap:8px"></div>
+        <div class="dueTop">
+          <p class="dueLeft" id="dueLeft" aria-live="polite">Paid for someone else? Add who owes you and how much.</p>
         </div>
-        <div class="row" id="dueDetails" hidden>
-          <label class="f" id="partWrap" hidden><span>How much to get back</span><input id="dueAmount" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="0"></label>
-          <label class="f"><span>From whom</span><input id="dueFrom" type="text" maxlength="60" placeholder="Friend’s name"></label>
-        </div>
+        <button class="addp" id="addPerson" type="button">+ Add a person</button>
       </fieldset>
       <button class="btn" id="saveBtn" type="submit">Add entry</button>
       <button class="link" id="cancelEdit" type="button" hidden>Cancel editing</button>
@@ -315,25 +321,26 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
       line.append(l); const b = document.createElement("b"); b.className = c; b.textContent = fmt(v); line.append(b);
     });
 
-    // Money to get back (only unsettled amounts on spent entries)
-    const pend = data.entries.filter(e => e.kind !== "in" && e.due && !e.due.settled)
-      .sort((a,b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt||0)-(b.createdAt||0));
-    const owed = round2(pend.reduce((s,e) => s + (Number(e.due.amount)||0), 0));
+    // Money to get back: each unsettled person on spent entries
+    const pend = [];
+    for (const e of data.entries) if (e.kind !== "in") for (const du of duesOf(e)) if (!du.settled) pend.push({ e, du });
+    pend.sort((x,y) => x.e.date < y.e.date ? -1 : x.e.date > y.e.date ? 1 : (x.e.createdAt||0)-(y.e.createdAt||0));
+    const owed = round2(pend.reduce((s,p) => s + (Number(p.du.amount)||0), 0));
     $("owedLine").hidden = owed <= 0;
     $("owedTotal").textContent = fmt(owed);
     $("pending").hidden = !pend.length;
     const pl = $("pendingList"); pl.textContent = "";
-    for (const e of pend){
+    for (const { e, du } of pend){
       const li = document.createElement("li");
       const who = document.createElement("div"); who.className = "who";
-      who.textContent = e.due.from || "Someone";
+      who.textContent = du.from || "Someone";
       const sm = document.createElement("small");
-      sm.textContent = (e.note || "Expense") + ", " + dayLabel(e.date) + (e.due.amount < e.amount ? " (part of " + fmt(e.amount) + ")" : "");
+      sm.textContent = (e.note || "Expense") + ", " + dayLabel(e.date) + (du.amount < e.amount ? " (of " + fmt(e.amount) + ")" : "");
       who.append(sm);
-      const a = document.createElement("span"); a.className = "amt"; a.textContent = fmt(e.due.amount);
+      const a = document.createElement("span"); a.className = "amt"; a.textContent = fmt(du.amount);
       const b = document.createElement("button"); b.className = "paid"; b.type = "button"; b.textContent = "Mark as paid";
-      b.setAttribute("aria-label", "Mark " + fmt(e.due.amount) + " from " + (e.due.from || "someone") + " as paid");
-      b.onclick = () => setPaid(e.id, true);
+      b.setAttribute("aria-label", "Mark " + fmt(du.amount) + " from " + (du.from || "someone") + " as paid");
+      b.onclick = () => setPaid(e.id, du.id, true);
       li.append(who, a, b); pl.append(li);
     }
 
@@ -352,16 +359,16 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
         const n = document.createElement("span"); n.className = "note"; n.textContent = e.note || (e.kind === "in" ? "Money received" : "Expense");
         const a = document.createElement("span"); a.className = "amt " + (e.kind === "in" ? "i" : "o"); a.textContent = (e.kind === "in" ? "+" : "−") + fmt(e.amount);
         if (e.id === editingId) li.className = "editing";
-        if (e.kind !== "in" && e.due){
+        if (e.kind !== "in") for (const du of duesOf(e)){
           const tg = document.createElement("span");
-          const from = e.due.from ? " from " + e.due.from : "";
-          if (e.due.settled){
-            tg.className = "tag done"; tg.textContent = "Paid back " + fmt(e.due.amount) + from;
+          const from = du.from ? " from " + du.from : "";
+          if (du.settled){
+            tg.className = "tag done"; tg.textContent = "Paid back " + fmt(du.amount) + from;
             const u = document.createElement("button"); u.type = "button"; u.textContent = "Undo";
-            u.setAttribute("aria-label", "Mark as not paid back"); u.onclick = () => setPaid(e.id, false);
+            u.setAttribute("aria-label", "Mark " + (du.from || "this") + " as not paid back"); u.onclick = () => setPaid(e.id, du.id, false);
             tg.append(u);
           } else {
-            tg.className = "tag"; tg.textContent = "To get back " + fmt(e.due.amount) + from;
+            tg.className = "tag"; tg.textContent = "To get back " + fmt(du.amount) + from;
           }
           n.append(tg);
         }
@@ -382,38 +389,98 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
   }
 
   /* ---------- money to get back ---------- */
+  // Older entries may have a single "due"; newer ones have a "dues" list. Both read the same way.
+  function duesOf(e){
+    if (Array.isArray(e.dues)) return e.dues;
+    if (e.due) return [{ id: "d0", from: e.due.from || "", amount: Number(e.due.amount)||0, settled: !!e.due.settled, settledAt: e.due.settledAt || null }];
+    return [];
+  }
+  const entryAmount = () => round2(parseFloat($("amount").value) || 0);
+  const rows = () => [...$("dueRows").querySelectorAll(".prow")];
+  const rowAmt = r => round2(parseFloat(r.querySelector(".pAmt").value) || 0);
+
+  function updateLimits(changedRow){
+    const total = entryAmount(), list = rows();
+    let sum = 0;
+    for (const r of list){
+      const others = round2(list.reduce((s,x) => x === r ? s : s + rowAmt(x), 0));
+      const max = round2(Math.max(0, total - others));
+      const inp = r.querySelector(".pAmt");
+      inp.max = max;
+      if (r === changedRow && rowAmt(r) > max){ inp.value = max || ""; }
+      sum += rowAmt(r);
+    }
+    sum = round2(sum);
+    const left = round2(total - sum), el = $("dueLeft");
+    el.classList.toggle("err", left < 0);
+    if (!list.length) el.textContent = "Paid for someone else? Add who owes you and how much.";
+    else if (!total) el.textContent = "Enter the amount spent first.";
+    else if (left < 0) el.textContent = "That’s " + fmt(-left) + " more than you spent. Lower an amount.";
+    else if (left === 0) el.textContent = "Total to get back " + fmt(sum) + ". Nothing left as your share.";
+    else el.textContent = "Total to get back " + fmt(sum) + ". Your share " + fmt(left) + ".";
+    $("addPerson").disabled = !total || left <= 0;
+  }
+
+  function addRow(du){
+    const r = document.createElement("div"); r.className = "prow";
+    r.dataset.id = du.id || newId();
+    if (du.settled){ r.dataset.settled = "1"; r.dataset.settledAt = du.settledAt || ""; r.classList.add("settled"); }
+    const name = document.createElement("input"); name.className = "pFrom"; name.type = "text"; name.maxLength = 60;
+    name.placeholder = "Name"; name.value = du.from || ""; name.setAttribute("aria-label", "From whom");
+    const amt = document.createElement("input"); amt.className = "pAmt"; amt.type = "number"; amt.inputMode = "decimal";
+    amt.step = "0.01"; amt.min = "0.01"; amt.placeholder = "0"; amt.value = du.amount || ""; amt.setAttribute("aria-label", "Amount to get back");
+    amt.addEventListener("input", () => updateLimits(r));
+    const rm = document.createElement("button"); rm.className = "rm"; rm.type = "button"; rm.textContent = "×";
+    rm.setAttribute("aria-label", "Remove this person");
+    rm.onclick = () => { r.remove(); updateLimits(); };
+    r.append(name, amt, rm);
+    $("dueRows").append(r);
+    updateLimits();
+    return r;
+  }
+  $("addPerson").addEventListener("click", () => {
+    const total = entryAmount();
+    if (!total){ $("amount").focus(); updateLimits(); return; }
+    const left = round2(total - rows().reduce((s,r) => s + rowAmt(r), 0));
+    if (left <= 0) return;
+    addRow({ amount: left }).querySelector(".pFrom").focus();
+  });
+  $("amount").addEventListener("input", () => updateLimits());
+
   function syncDueUI(){
     const isOut = document.querySelector('input[name="kind"]:checked').value !== "in";
-    const t = document.querySelector('input[name="due"]:checked').value;
     $("dueBox").hidden = !isOut;
-    $("dueDetails").hidden = t === "none";
-    $("partWrap").hidden = t !== "part";
   }
-  document.querySelectorAll('input[name="kind"], input[name="due"]').forEach(r => r.addEventListener("change", syncDueUI));
-  function setDueForm(type, amount, from){
-    document.querySelector('input[name="due"][value="' + type + '"]').checked = true;
-    $("dueAmount").value = amount || ""; $("dueFrom").value = from || "";
-    syncDueUI();
+  document.querySelectorAll('input[name="kind"]').forEach(r => r.addEventListener("change", syncDueUI));
+  function setDueForm(dues){
+    $("dueRows").textContent = "";
+    for (const du of dues || []) addRow(du);
+    syncDueUI(); updateLimits();
   }
-  // Reads the form; returns undefined if invalid (and focuses the field), null for "no", or the due object.
-  function readDue(amount){
-    const t = document.querySelector('input[name="due"]:checked').value;
-    if (document.querySelector('input[name="kind"]:checked').value === "in" || t === "none") return null;
-    let dAmt = amount;
-    if (t === "part"){
-      dAmt = round2(parseFloat($("dueAmount").value));
-      if (!(dAmt > 0) || dAmt > amount){
-        setStatus("The amount to get back must be more than 0 and not more than " + fmt(amount) + ".", true);
-        $("dueAmount").focus(); return undefined;
-      }
+  // Reads the people; returns undefined if invalid, otherwise a list (possibly empty).
+  function readDues(amount){
+    if (document.querySelector('input[name="kind"]:checked').value === "in") return [];
+    const out = [];
+    for (const r of rows()){
+      const a = rowAmt(r), from = r.querySelector(".pFrom").value.trim();
+      if (!a && !from) continue; // empty row, ignore
+      if (!(a > 0)){ setStatus("Enter how much " + (from || "this person") + " owes you.", true); r.querySelector(".pAmt").focus(); return undefined; }
+      out.push({ id: r.dataset.id, from, amount: a, settled: r.dataset.settled === "1", settledAt: r.dataset.settledAt || null });
     }
-    return { type: t, amount: dAmt, from: $("dueFrom").value.trim() };
+    const sum = round2(out.reduce((s,d) => s + d.amount, 0));
+    if (sum > amount){ setStatus("Money to get back (" + fmt(sum) + ") is more than you spent (" + fmt(amount) + ").", true); return undefined; }
+    return out;
   }
-  function setPaid(id, paid){
+  function setPaid(entryId, dueId, paid){
     commit(d => {
-      const x = d.entries.find(y => y.id === id);
-      if (x && x.due){ x.due.settled = paid; x.due.settledAt = paid ? todayStr() : null; }
-    }, (paid ? "Marked as paid back: " : "Marked as not paid back: ") + id);
+      const x = d.entries.find(y => y.id === entryId);
+      if (!x) return;
+      const list = duesOf(x).map(du => Object.assign({}, du));
+      const du = list.find(z => z.id === dueId);
+      if (!du) return;
+      du.settled = paid; du.settledAt = paid ? todayStr() : null;
+      x.dues = list; delete x.due;
+    }, (paid ? "Paid back by " : "Not paid back yet: ") + (((duesOf(data.entries.find(y => y.id === entryId) || {}).find(z => z.id === dueId)) || {}).from || "someone"));
   }
 
   /* ---------- editing ---------- */
@@ -423,8 +490,7 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
     $("date").value = e.date;
     $("note").value = e.note || "";
     document.querySelector('input[name="kind"][value="' + (e.kind === "in" ? "in" : "out") + '"]').checked = true;
-    if (e.kind !== "in" && e.due) setDueForm(e.due.type === "part" ? "part" : "full", e.due.type === "part" ? e.due.amount : "", e.due.from);
-    else setDueForm("none");
+    setDueForm(e.kind !== "in" ? duesOf(e) : []);
     $("formHead").hidden = false; $("cancelEdit").hidden = false;
     $("saveBtn").textContent = "Save changes";
     $("form").classList.add("editing");
@@ -436,7 +502,7 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
     editingId = null;
     $("amount").value = ""; $("note").value = ""; $("date").value = todayStr();
     document.querySelector('input[name="kind"][value="out"]').checked = true;
-    setDueForm("none");
+    setDueForm([]);
     $("formHead").hidden = true; $("cancelEdit").hidden = true;
     $("saveBtn").textContent = "Add entry";
     $("form").classList.remove("editing");
@@ -449,8 +515,8 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
     ev.preventDefault();
     const amount = round2(parseFloat($("amount").value));
     if (!(amount > 0)){ $("amount").focus(); return; }
-    const due = readDue(amount);
-    if (due === undefined) return;
+    const dues = readDues(amount);
+    if (dues === undefined) return;
     if (editingId){
       const id = editingId;
       const changes = { date: $("date").value || todayStr(), kind: document.querySelector('input[name="kind"]:checked').value,
@@ -461,18 +527,21 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
         const x = d.entries.find(y => y.id === id);
         if (!x){ found = false; return; }
         Object.assign(x, changes);
-        if (due) x.due = Object.assign({}, due, { settled: !!(x.due && x.due.settled), settledAt: (x.due && x.due.settledAt) || null });
-        else delete x.due;
+        // Keep "paid back" marks made on another device meanwhile
+        const prev = duesOf(x);
+        const merged = dues.map(du => { const p = prev.find(z => z.id === du.id); return p && p.settled && !du.settled ? Object.assign({}, du, { settled: true, settledAt: p.settledAt }) : Object.assign({}, du); });
+        delete x.due;
+        if (merged.length) x.dues = merged; else delete x.dues;
       }, "Edit entry: " + (changes.kind === "in" ? "Received " : "Spent ") + changes.amount + (changes.note ? " – " + changes.note : ""))
         .then(() => { if (!found) setStatus("That entry was deleted on another device, so the edit wasn’t saved.", true); });
       return;
     }
     const entry = { id: newId(), date: $("date").value || todayStr(), kind: document.querySelector('input[name="kind"]:checked').value,
       amount, note: $("note").value.trim(), createdAt: Date.now() };
-    if (due) entry.due = Object.assign({}, due, { settled: false, settledAt: null });
+    if (dues.length) entry.dues = dues.map(du => Object.assign({}, du, { settled: false, settledAt: null }));
     commit(d => { if (!d.entries.some(x => x.id === entry.id)) d.entries.push(entry); },
       (entry.kind === "in" ? "Received " : "Spent ") + entry.amount + (entry.note ? " – " + entry.note : ""));
-    $("amount").value = ""; $("note").value = ""; setDueForm("none"); $("amount").focus();
+    $("amount").value = ""; $("note").value = ""; setDueForm([]); $("amount").focus();
   });
 
   function saveSettings(){
