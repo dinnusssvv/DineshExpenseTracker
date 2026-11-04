@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily expenses</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#EDF2EE; --sheet:#F8FBF8; --rule:#CBD9CF; --margin:#D9A3A0;
+  --ink:#1D2B4F; --muted:#5D6A7E; --out:#B3261E; --in:#1E7A46;
+  --field:#FFFFFF; --focus:#2348A8;
+  color-scheme:light; box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#121A17; --sheet:#18221E; --rule:#2B3A33; --margin:#6E3B3A;
+    --ink:#E4E9F2; --muted:#9AA6B6; --out:#F2847A; --in:#6FD39A;
+    --field:#1E2925; --focus:#8FA9F5; color-scheme:dark;
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:16px;line-height:1.5;font-variant-numeric:tabular-nums}
+.wrap{max-width:640px;margin:0 auto;padding:24px 16px 64px}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+[hidden]{display:none!important}
+
+.top{padding:8px 4px 20px}
+.top h1{font-size:15px;font-weight:500;color:var(--muted);margin:0}
+.big{font-size:clamp(44px,12vw,68px);font-weight:800;letter-spacing:-.03em;line-height:1.05;margin:4px 0 6px}
+.big.neg{color:var(--out)}
+.today{color:var(--muted);margin:0}
+.today b{font-weight:600}
+.today .o{color:var(--out)} .today .i{color:var(--in)}
+.status{font-size:14px;color:var(--muted);margin:8px 0 0;min-height:1.5em}
+.status.err{color:var(--out)}
+
+.card{background:var(--sheet);border:1px solid var(--rule);border-radius:14px;padding:16px;display:grid;gap:12px}
+.kind{display:flex;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.kind label{flex:1;text-align:center;padding:9px;cursor:pointer;font-weight:600;color:var(--muted)}
+.kind input{position:absolute;opacity:0;pointer-events:none}
+.kind label:has(input:checked){background:var(--out);color:#fff}
+.kind label.in:has(input:checked){background:var(--in);color:#fff}
+.kind label:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:-2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.f{display:grid;gap:4px}
+.f span{font-size:13px;color:var(--muted)}
+.f input{background:var(--field);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;width:100%;min-width:0}
+.amount input{font-size:22px;font-weight:700}
+.btn{background:var(--ink);color:var(--sheet);border:0;border-radius:10px;padding:12px;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:default}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;padding:0;font-size:14px;justify-self:start}
+.hint{font-size:14px;color:var(--muted);margin:0}
+
+.ledger{margin-top:28px}
+.ledger h2{font-size:20px;font-weight:700;margin:0 4px 10px}
+.day{background:var(--sheet);border:1px solid var(--rule);border-radius:14px;margin-bottom:14px;overflow:hidden;
+  background-image:linear-gradient(to right,transparent 46px,var(--margin) 46px,var(--margin) 47px,transparent 47px)}
+.dayhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:12px 14px 8px 58px;border-bottom:1px solid var(--rule)}
+.dayhead h3{margin:0;font-size:16px;font-weight:700}
+.dayhead .tot{font-size:14px;color:var(--muted);text-align:right}
+.items{list-style:none;margin:0;padding:0}
+.items li{display:flex;align-items:center;gap:10px;padding:9px 10px 9px 58px;border-bottom:1px solid var(--rule);min-height:44px}
+.items .note{flex:1;min-width:0;overflow-wrap:anywhere}
+.items .amt{font-weight:600;white-space:nowrap}
+.amt.o{color:var(--out)} .amt.i{color:var(--in)}
+.del{background:none;border:0;color:var(--muted);cursor:pointer;padding:4px 6px;border-radius:6px;font-size:18px;line-height:1}
+.del:hover{color:var(--out)}
+.close{display:flex;justify-content:space-between;padding:10px 14px 12px 58px;font-weight:700}
+.close span:first-child{font-weight:500;color:var(--muted)}
+.close .neg{color:var(--out)}
+.empty{color:var(--muted);padding:8px 4px}
+details{margin-top:28px;background:var(--sheet);border:1px solid var(--rule);border-radius:14px;padding:12px 16px}
+summary{cursor:pointer;font-weight:600}
+details .row{margin-top:12px}
+details p{font-size:14px;color:var(--muted);margin:12px 0}
+@media (max-width:420px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Connect screen -->
+  <section id="connect" hidden>
+    <div class="top"><h1>Daily expenses</h1><div class="big" style="font-size:36px">Connect your data</div>
+      <p class="today">Your expenses are saved to a JSON file in your private GitHub repository. This device remembers these details until you disconnect.</p></div>
+    <form id="connectForm" class="card" autocomplete="off">
+      <div class="row">
+        <label class="f"><span>GitHub username</span><input id="cOwner" required autocapitalize="off" spellcheck="false"></label>
+        <label class="f"><span>Data repository</span><input id="cRepo" required value="expense-data" autocapitalize="off" spellcheck="false"></label>
+      </div>
+      <div class="row">
+        <label class="f"><span>File</span><input id="cPath" required value="expenses.json" autocapitalize="off" spellcheck="false"></label>
+        <label class="f"><span>Branch</span><input id="cBranch" required value="main" autocapitalize="off" spellcheck="false"></label>
+      </div>
+      <label class="f"><span>Access token</span><input id="cToken" type="password" required autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></label>
+      <button class="btn" id="connectBtn" type="submit">Connect</button>
+      <p class="status" id="connectStatus" role="status"></p>
+    </form>
+  </section>
+
+  <!-- App -->
+  <section id="app" hidden>
+    <header class="top">
+      <h1>Balance today</h1>
+      <div class="big" id="balance">—</div>
+      <p class="today" id="todayLine"></p>
+      <p class="status" id="status" role="status"></p>
+    </header>
+
+    <form id="form" class="card" autocomplete="off">
+      <div class="kind" role="radiogroup" aria-label="Type">
+        <label><input type="radio" name="kind" value="out" checked><span>Spent</span></label>
+        <label class="in"><input type="radio" name="kind" value="in"><span>Received</span></label>
+      </div>
+      <div class="row">
+        <label class="f amount"><span>Amount</span><input id="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="0"></label>
+        <label class="f"><span>Date</span><input id="date" type="date" required></label>
+      </div>
+      <label class="f"><span>What for</span><input id="note" type="text" maxlength="120" placeholder="Groceries, petrol, salary…"></label>
+      <button class="btn" id="saveBtn" type="submit">Add entry</button>
+    </form>
+
+    <section class="ledger" aria-labelledby="lh">
+      <h2 id="lh">Day by day</h2>
+      <div id="days"></div>
+    </section>
+
+    <details>
+      <summary>Settings</summary>
+      <div class="row">
+        <label class="f"><span>Starting balance</span><input id="opening" type="number" step="0.01" inputmode="decimal" placeholder="0"></label>
+        <label class="f"><span>Currency symbol</span><input id="cur" type="text" maxlength="4" placeholder="₹"></label>
+      </div>
+      <p>The starting balance is the money you had before your first entry. Changes save when you leave the field.</p>
+      <button class="link" id="refreshBtn" type="button">Reload from GitHub</button>
+      <p></p>
+      <button class="link" id="disconnectBtn" type="button">Disconnect this device</button>
+    </details>
+  </section>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const CFG_KEY = "expenses-github-config";
+  const EMPTY = () => ({ opening: 0, cur: "₹", entries: [] });
+  let cfg = null, data = EMPTY(), sha = null, chain = Promise.resolve();
+
+  /* ---------- helpers ---------- */
+  const pad = n => String(n).padStart(2,"0");
+  const ymd = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  const todayStr = () => ymd(new Date());
+  const fmt = n => (n < 0 ? "−" : "") + data.cur +
+    Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  const round2 = n => Math.round(n*100)/100;
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+  function setStatus(t, err){ const s=$("status"); s.textContent=t||""; s.classList.toggle("err",!!err); }
+  function b64encode(str){ const bytes=new TextEncoder().encode(str); let bin=""; for(const b of bytes) bin+=String.fromCharCode(b); return btoa(bin); }
+  function b64decode(b64){ const bin=atob(b64.replace(/\n/g,"")); const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0)); return new TextDecoder().decode(bytes); }
+  function dayLabel(ds){
+    const [y,m,d]=ds.split("-").map(Number), dt=new Date(y,m-1,d);
+    const yest=new Date(); yest.setDate(yest.getDate()-1);
+    const base=dt.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short",year:y===new Date().getFullYear()?undefined:"numeric"});
+    return ds===todayStr() ? "Today, "+base : ds===ymd(yest) ? "Yesterday, "+base : base;
+  }
+
+  /* ---------- GitHub storage ---------- */
+  function apiUrl(){ return `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${cfg.path.split("/").map(encodeURIComponent).join("/")}`; }
+  function headers(extra){ return Object.assign({ "Authorization": "Bearer " + cfg.token, "X-GitHub-Api-Version": "2022-11-28" }, extra||{}); }
+
+  async function explain(res){
+    if (res.status === 401) return "GitHub rejected the token. It may be wrong or expired. Disconnect and connect again with a new token.";
+    if (res.status === 403) return "The token can’t access this repository. Give it Contents: Read and write on the data repository.";
+    if (res.status === 404) return "Repository or branch not found. Check the username, repository and branch names, and that the token includes this repository.";
+    let msg = ""; try { msg = (await res.json()).message || ""; } catch {}
+    return "GitHub error " + res.status + (msg ? ": " + msg : "") + ".";
+  }
+
+  // Returns {data, sha}; data is EMPTY() when the file doesn't exist yet.
+  async function pull(){
+    const res = await fetch(apiUrl() + "?ref=" + encodeURIComponent(cfg.branch) + "&t=" + Date.now(),
+      { headers: headers({ "Accept": "application/vnd.github+json" }), cache: "no-store" });
+    if (res.status === 404){
+      // Distinguish "file missing" from "repo missing"
+      const repoRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`, { headers: headers() });
+      if (repoRes.ok) return { data: EMPTY(), sha: null };
+      throw new Error(await explain(repoRes));
+    }
+    if (!res.ok) throw new Error(await explain(res));
+    const meta = await res.json();
+    let text;
+    if (meta.content) text = b64decode(meta.content);
+    else { // files over 1 MB come without inline content
+      const raw = await fetch(apiUrl() + "?ref=" + encodeURIComponent(cfg.branch), { headers: headers({ "Accept": "application/vnd.github.raw+json" }), cache: "no-store" });
+      if (!raw.ok) throw new Error(await explain(raw));
+      text = await raw.text();
+    }
+    let parsed;
+    try { parsed = JSON.parse(text); } catch { throw new Error("The data file isn’t valid JSON. Fix or remove it on GitHub, then reload."); }
+    return { data: Object.assign(EMPTY(), parsed), sha: meta.sha };
+  }
+
+  async function push(newData, currentSha, message){
+    const body = { message, content: b64encode(JSON.stringify(newData, null, 1) + "\n"), branch: cfg.branch };
+    if (currentSha) body.sha = currentSha;
+    const res = await fetch(apiUrl(), { method: "PUT", headers: headers({ "Accept": "application/vnd.github+json", "Content-Type": "application/json" }), body: JSON.stringify(body) });
+    if (res.status === 409 || res.status === 422) return { conflict: true };
+    if (!res.ok) throw new Error(await explain(res));
+    return { sha: (await res.json()).content.sha };
+  }
+
+  // Apply a change to the latest file on GitHub; retry if another device saved in between.
+  function commit(apply, message){
+    apply(data); render(); // show it right away
+    const job = async () => {
+      setStatus("Saving…");
+      for (let attempt = 0; attempt < 4; attempt++){
+        const latest = await pull();
+        apply(latest.data);
+        const r = await push(latest.data, latest.sha, message);
+        if (!r.conflict){ data = latest.data; sha = r.sha; render(); setStatus("Saved"); setTimeout(()=>{ if ($("status").textContent==="Saved") setStatus(""); }, 1500); return; }
+        await new Promise(ok => setTimeout(ok, 400 + Math.random()*600));
+      }
+      throw new Error("Couldn’t save because the file kept changing. Reload and try again.");
+    };
+    chain = chain.then(job).catch(err => { setStatus(err.message, true); return reload(); });
+    return chain;
+  }
+
+  async function reload(){
+    try {
+      const r = await pull(); data = r.data; sha = r.sha; render();
+      if (!$("status").classList.contains("err")) setStatus("");
+    } catch (err){ setStatus(err.message, true); }
+  }
+
+  /* ---------- rendering ---------- */
+  function render(){
+    if (document.activeElement !== $("opening")) $("opening").value = data.opening || "";
+    if (document.activeElement !== $("cur")) $("cur").value = data.cur;
+
+    const byDay = new Map();
+    for (const e of data.entries){ if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); }
+    let run = Number(data.opening) || 0;
+    const rows = [...byDay.keys()].sort().map(d => {
+      const list = byDay.get(d).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+      let inn = 0, out = 0;
+      for (const e of list){ if (e.kind === "in") inn += e.amount; else out += e.amount; }
+      run = round2(run + inn - out);
+      return { d, list, inn: round2(inn), out: round2(out), close: run };
+    });
+
+    const t = todayStr();
+    let bal = Number(data.opening) || 0;
+    for (const r of rows) if (r.d <= t) bal = r.close;
+    $("balance").textContent = fmt(bal);
+    $("balance").classList.toggle("neg", bal < 0);
+    const tr = rows.find(r => r.d === t);
+    const line = $("todayLine"); line.textContent = "";
+    [["Spent today ", tr ? tr.out : 0, "o"], ["   Received ", tr ? tr.inn : 0, "i"]].forEach(([l,v,c]) => {
+      line.append(l); const b = document.createElement("b"); b.className = c; b.textContent = fmt(v); line.append(b);
+    });
+
+    const host = $("days"); host.textContent = "";
+    if (!rows.length){ const p=document.createElement("p"); p.className="empty"; p.textContent="No entries yet. Add your first one above."; host.append(p); return; }
+    for (const r of rows.slice().reverse()){
+      const box = document.createElement("article"); box.className = "day";
+      const head = document.createElement("div"); head.className = "dayhead";
+      const h = document.createElement("h3"); h.textContent = dayLabel(r.d);
+      const tot = document.createElement("div"); tot.className = "tot";
+      tot.textContent = "Out " + fmt(r.out) + (r.inn ? "   In " + fmt(r.inn) : "");
+      head.append(h, tot);
+      const ul = document.createElement("ul"); ul.className = "items";
+      for (const e of r.list){
+        const li = document.createElement("li");
+        const n = document.createElement("span"); n.className = "note"; n.textContent = e.note || (e.kind === "in" ? "Money received" : "Expense");
+        const a = document.createElement("span"); a.className = "amt " + (e.kind === "in" ? "i" : "o"); a.textContent = (e.kind === "in" ? "+" : "−") + fmt(e.amount);
+        const del = document.createElement("button"); del.className = "del"; del.type = "button"; del.textContent = "×";
+        del.setAttribute("aria-label", "Delete " + n.textContent + " " + a.textContent);
+        del.onclick = () => { if (confirm("Delete this entry?")) commit(d => { d.entries = d.entries.filter(x => x.id !== e.id); }, "Delete expense entry"); };
+        li.append(n, a, del); ul.append(li);
+      }
+      const close = document.createElement("div"); close.className = "close";
+      const l = document.createElement("span"); l.textContent = "Balance at end of day";
+      const v = document.createElement("span"); v.textContent = fmt(r.close); if (r.close < 0) v.className = "neg";
+      close.append(l, v);
+      box.append(head, ul, close); host.append(box);
+    }
+  }
+
+  /* ---------- events ---------- */
+  $("form").addEventListener("submit", ev => {
+    ev.preventDefault();
+    const amount = round2(parseFloat($("amount").value));
+    if (!(amount > 0)){ $("amount").focus(); return; }
+    const entry = { id: newId(), date: $("date").value || todayStr(), kind: document.querySelector('input[name="kind"]:checked').value,
+      amount, note: $("note").value.trim(), createdAt: Date.now() };
+    commit(d => { if (!d.entries.some(x => x.id === entry.id)) d.entries.push(entry); },
+      (entry.kind === "in" ? "Received " : "Spent ") + entry.amount + (entry.note ? " – " + entry.note : ""));
+    $("amount").value = ""; $("note").value = ""; $("amount").focus();
+  });
+
+  function saveSettings(){
+    const opening = round2(parseFloat($("opening").value) || 0);
+    const cur = $("cur").value.trim() || "₹";
+    if (opening === Number(data.opening) && cur === data.cur) return;
+    commit(d => { d.opening = opening; d.cur = cur; }, "Update settings");
+  }
+  $("opening").addEventListener("change", saveSettings);
+  $("cur").addEventListener("change", saveSettings);
+  $("refreshBtn").addEventListener("click", () => { setStatus("Loading…"); reload(); });
+  $("disconnectBtn").addEventListener("click", () => {
+    if (!confirm("Remove the token from this device? Your data stays on GitHub.")) return;
+    try { localStorage.removeItem(CFG_KEY); } catch {}
+    location.reload();
+  });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && cfg) chain = chain.then(reload); });
+
+  $("connectForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    cfg = { owner: $("cOwner").value.trim(), repo: $("cRepo").value.trim(), path: $("cPath").value.trim().replace(/^\/+/,""),
+            branch: $("cBranch").value.trim(), token: $("cToken").value.trim() };
+    $("connectBtn").disabled = true; $("connectStatus").textContent = "Checking access…";
+    try {
+      const r = await pull(); data = r.data; sha = r.sha;
+      try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch {}
+      start();
+    } catch (err){
+      $("connectStatus").textContent = err.message; cfg = null;
+    } finally { $("connectBtn").disabled = false; }
+  });
+
+  function start(){
+    $("connect").hidden = true; $("app").hidden = false;
+    $("date").value = todayStr();
+    render();
+  }
+
+  /* ---------- boot ---------- */
+  try { cfg = JSON.parse(localStorage.getItem(CFG_KEY)); } catch { cfg = null; }
+  if (cfg && cfg.token){
+    start(); setStatus("Loading…"); reload();
+  } else {
+    cfg = null; $("connect").hidden = false;
+  }
+})();
+</script>
+</body>
+</html>
