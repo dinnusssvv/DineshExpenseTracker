@@ -35,6 +35,14 @@ button,input{font:inherit;color:inherit}
 .big{font-size:clamp(44px,12vw,68px);font-weight:800;letter-spacing:-.03em;line-height:1.05;margin:4px 0 6px}
 .big.neg{color:var(--out)}
 .today{color:var(--muted);margin:0}
+.overall{margin:0 0 4px;font-size:17px;color:var(--muted)}
+.overall b{color:var(--ink);font-weight:700}
+.overall b.neg{color:var(--out)}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--muted);cursor:pointer}
+.chk input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--ink)}
+.chk b{color:var(--ink);font-weight:600}
+.tag.ov{color:var(--muted)}
+.items li.skip .amt{opacity:.5;text-decoration:line-through}
 .today b{font-weight:600}
 .today .o{color:var(--out)} .today .i{color:var(--in)}
 .status{font-size:14px;color:var(--muted);margin:8px 0 0;min-height:1.5em}
@@ -179,8 +187,9 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
   <!-- App -->
   <section id="app" hidden>
     <header class="top">
-      <h1>Balance today</h1>
-      <div class="big" id="balance"></div>
+      <h1 id="bigLabel">This month</h1>
+      <div class="big" id="monthBig"></div>
+      <p class="overall">Overall balance <b id="balance"></b></p>
       <p class="today" id="todayLine"></p>
       <p class="owed" id="owedLine">To get back later <b id="owedTotal"></b></p>
       <p class="status" id="status" role="status"></p>
@@ -197,6 +206,7 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
         <label class="f"><span>Date</span><input id="date" type="date" required=""></label>
       </div>
       <label class="f"><span>What for</span><input id="note" type="text" maxlength="120" placeholder="Groceries, petrol, salary…"></label>
+      <label class="chk"><input type="checkbox" id="skipMonth"><span><b>Overall balance only</b><br>Not part of monthly spending or received (for transfers, loans, adjustments). It still changes your overall balance.</span></label>
       <fieldset class="cats" id="catBox">
         <legend>Category</legend>
       </fieldset>
@@ -400,7 +410,9 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
       let inn = 0, out = 0;
       for (const e of list){ if (e.kind === "in") inn += e.amount; else out += e.amount; }
       run = round2(run + inn - out);
-      return { d, list, inn: round2(inn), out: round2(out), close: run };
+      let minn = 0, mout = 0;
+      for (const e of list){ if (e.skipMonth) continue; if (e.kind === "in") minn += e.amount; else mout += e.amount; }
+      return { d, list, inn: round2(inn), out: round2(out), minn: round2(minn), mout: round2(mout), close: run };
     });
 
     const t = todayStr();
@@ -408,9 +420,16 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
     for (const r of rows) if (r.d <= t) bal = r.close;
     $("balance").textContent = fmt(bal);
     $("balance").classList.toggle("neg", bal < 0);
+    // Big number: this calendar month's closing (starts at 0, monthly entries only)
+    const cm = monthKey(t);
+    const mc = round2(rows.filter(r => monthKey(r.d) === cm).reduce((s, r) => s + r.minn - r.mout, 0));
+    const [cy, cmn] = cm.split("-").map(Number);
+    $("bigLabel").textContent = new Date(cy, cmn-1, 1).toLocaleDateString(undefined, { month: "long" }) + " so far";
+    $("monthBig").textContent = (mc > 0 ? "+" : "") + fmt(mc);
+    $("monthBig").classList.toggle("neg", mc < 0);
     const tr = rows.find(r => r.d === t);
     const line = $("todayLine"); line.textContent = "";
-    [["Spent today ", tr ? tr.out : 0, "o"], ["   Received ", tr ? tr.inn : 0, "i"]].forEach(([l,v,c]) => {
+    [["Spent today ", tr ? tr.mout : 0, "o"], ["   Received ", tr ? tr.minn : 0, "i"]].forEach(([l,v,c]) => {
       line.append(l); const b = document.createElement("b"); b.className = c; b.textContent = fmt(v); line.append(b);
     });
 
@@ -444,7 +463,7 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
     const monthMode = viewMode === "month";
     if (monthMode){
       let mrun = 0;
-      shown = rows.filter(r => monthKey(r.d) === viewMonth).map(r => { mrun = round2(mrun + r.inn - r.out); return Object.assign({}, r, { close: mrun }); });
+      shown = rows.filter(r => monthKey(r.d) === viewMonth).map(r => { mrun = round2(mrun + r.minn - r.mout); return Object.assign({}, r, { inn: r.minn, out: r.mout, close: mrun }); });
     }
     document.querySelector('input[name="view"][value="' + (monthMode ? "month" : "all") + '"]').checked = true;
     $("viewHint").textContent = monthMode ? "The month starts at " + fmt(0) + ". The last line of each day is the month's total so far." : "All days, with your real balance.";
@@ -462,7 +481,7 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
         const li = document.createElement("li");
         const n = document.createElement("span"); n.className = "note"; n.textContent = e.note || (e.kind === "in" ? "Money received" : "Expense");
         const a = document.createElement("span"); a.className = "amt " + (e.kind === "in" ? "i" : "o"); a.textContent = (e.kind === "in" ? "+" : "−") + fmt(e.amount);
-        if (e.id === editingId) li.className = "editing";
+        if (e.id === editingId) li.classList.add("editing");
         if (e.kind !== "in") for (const du of duesOf(e)){
           const tg = document.createElement("span");
           const from = du.from ? " from " + du.from : "";
@@ -476,7 +495,10 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
           }
           n.append(tg);
         }
-        if (e.kind !== "in"){ const c = document.createElement("span"); c.className = "cat"; c.textContent = catName(catOf(e)); n.append(c); }
+        if (e.skipMonth){
+          const c = document.createElement("span"); c.className = "tag ov"; c.textContent = "Overall balance only" + (monthMode ? " · not counted in this month" : ""); n.append(c);
+          if (monthMode) li.classList.add("skip");
+        } else if (e.kind !== "in"){ const c = document.createElement("span"); c.className = "cat"; c.textContent = catName(catOf(e)); n.append(c); }
         const ed = document.createElement("button"); ed.className = "edit"; ed.type = "button"; ed.textContent = "✎";
         ed.setAttribute("aria-label", "Edit " + n.textContent + " " + a.textContent);
         ed.onclick = () => startEdit(e);
@@ -511,7 +533,7 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
 
     const totals = new Map(); let out = 0, inn = 0;
     for (const e of data.entries){
-      if (monthKey(e.date) !== viewMonth) continue;
+      if (monthKey(e.date) !== viewMonth || e.skipMonth) continue;
       if (e.kind === "in"){ inn += e.amount; continue; }
       out += e.amount; const c = catOf(e); totals.set(c, (totals.get(c) || 0) + e.amount);
     }
@@ -612,8 +634,9 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
   function syncDueUI(){
     const isOut = document.querySelector('input[name="kind"]:checked').value !== "in";
     $("dueBox").hidden = !isOut;
-    $("catBox").hidden = !isOut;
+    $("catBox").hidden = !isOut || $("skipMonth").checked;
   }
+  $("skipMonth").addEventListener("change", syncDueUI);
   // Category chips
   for (const [id, name] of CATS){
     const l = document.createElement("label");
@@ -665,6 +688,7 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
     document.querySelector('input[name="kind"][value="' + (e.kind === "in" ? "in" : "out") + '"]').checked = true;
     setDueForm(e.kind !== "in" ? duesOf(e) : []);
     setCatUI(catOf(e)); catTouched = !!e.cat;
+    $("skipMonth").checked = !!e.skipMonth; syncDueUI();
     $("formHead").hidden = false; $("cancelEdit").hidden = false;
     $("saveBtn").textContent = "Save changes";
     $("form").classList.add("editing");
@@ -678,6 +702,7 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
     document.querySelector('input[name="kind"][value="out"]').checked = true;
     setDueForm([]);
     catTouched = false; setCatUI("other");
+    $("skipMonth").checked = false; syncDueUI();
     $("formHead").hidden = true; $("cancelEdit").hidden = true;
     $("saveBtn").textContent = "Add entry";
     $("form").classList.remove("editing");
@@ -699,7 +724,8 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
       const id = editingId;
       const changes = { date: $("date").value || todayStr(), kind: document.querySelector('input[name="kind"]:checked').value,
         amount, note: $("note").value.trim() };
-      const editCat = changes.kind === "in" ? null : pickedCat();
+      const skip = $("skipMonth").checked;
+      const editCat = changes.kind === "in" || skip ? null : pickedCat();
       resetForm();
       let found = true;
       commit(d => {
@@ -707,6 +733,7 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
         if (!x){ found = false; return; }
         Object.assign(x, changes);
         if (editCat) x.cat = editCat; else delete x.cat;
+        if (skip) x.skipMonth = true; else delete x.skipMonth;
         // Keep "paid back" marks made on another device meanwhile
         const prev = duesOf(x);
         const merged = dues.map(du => { const p = prev.find(z => z.id === du.id); return p && p.settled && !du.settled ? Object.assign({}, du, { settled: true, settledAt: p.settledAt }) : Object.assign({}, du); });
@@ -718,11 +745,12 @@ details p{font-size:14px;color:var(--muted);margin:12px 0}
     }
     const entry = { id: newId(), date: $("date").value || todayStr(), kind: document.querySelector('input[name="kind"]:checked').value,
       amount, note: $("note").value.trim(), createdAt: Date.now() };
-    if (entry.kind !== "in") entry.cat = pickedCat();
+    if ($("skipMonth").checked) entry.skipMonth = true;
+    else if (entry.kind !== "in") entry.cat = pickedCat();
     if (dues.length) entry.dues =dues.map(du => Object.assign({}, du, { settled: false, settledAt: null }));
     commit(d => { if (!d.entries.some(x => x.id === entry.id)) d.entries.push(entry); },
       (entry.kind === "in" ? "Received " : "Spent ") + entry.amount + (entry.note ? " – " + entry.note : ""));
-    $("amount").value = ""; $("note").value = ""; setDueForm([]); catTouched = false; setCatUI("other"); $("amount").focus();
+    $("amount").value = ""; $("note").value = ""; setDueForm([]); catTouched = false; setCatUI("other"); $("skipMonth").checked = false; syncDueUI(); $("amount").focus();
   });
 
   function saveSettings(){
