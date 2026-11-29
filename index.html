@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily expenses</title>
+<link rel="preconnect" href="https://fonts.googleapis.com/">
+<link rel="preconnect" href="https://fonts.gstatic.com/" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#EDF2EE; --sheet:#F8FBF8; --rule:#CBD9CF; --margin:#D9A3A0;
+  --ink:#1D2B4F; --muted:#5D6A7E; --out:#B3261E; --in:#1E7A46;
+  --field:#FFFFFF; --focus:#2348A8;
+  color-scheme:light; box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#121A17; --sheet:#18221E; --rule:#2B3A33; --margin:#6E3B3A;
+    --ink:#E4E9F2; --muted:#9AA6B6; --out:#F2847A; --in:#6FD39A;
+    --field:#1E2925; --focus:#8FA9F5; color-scheme:dark;
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:16px;line-height:1.5;font-variant-numeric:tabular-nums}
+.wrap{max-width:640px;margin:0 auto;padding:24px 16px 64px}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+[hidden]{display:none!important}
+
+.top{padding:8px 4px 20px}
+.top h1{font-size:15px;font-weight:500;color:var(--muted);margin:0}
+.big{font-size:clamp(44px,12vw,68px);font-weight:800;letter-spacing:-.03em;line-height:1.05;margin:4px 0 6px}
+.big.neg{color:var(--out)}
+.today{color:var(--muted);margin:0}
+.today b{font-weight:600}
+.today .o{color:var(--out)} .today .i{color:var(--in)}
+.status{font-size:14px;color:var(--muted);margin:8px 0 0;min-height:1.5em}
+.status.err{color:var(--out)}
+
+.card{background:var(--sheet);border:1px solid var(--rule);border-radius:14px;padding:16px;display:grid;gap:12px}
+.kind{display:flex;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.kind label{flex:1;text-align:center;padding:9px;cursor:pointer;font-weight:600;color:var(--muted)}
+.kind input{position:absolute;opacity:0;pointer-events:none}
+.kind label:has(input:checked){background:var(--out);color:#fff}
+.kind label.in:has(input:checked){background:var(--in);color:#fff}
+.kind label:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:-2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.f{display:grid;gap:4px}
+.f span{font-size:13px;color:var(--muted)}
+.f input{background:var(--field);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;width:100%;min-width:0}
+.amount input{font-size:22px;font-weight:700}
+.btn{background:var(--ink);color:var(--sheet);border:0;border-radius:10px;padding:12px;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:default}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;padding:0;font-size:14px;justify-self:start}
+.hint{font-size:14px;color:var(--muted);margin:0}
+
+.ledger{margin-top:28px}
+.ledger h2{font-size:20px;font-weight:700;margin:0 4px 10px}
+.day{background:var(--sheet);border:1px solid var(--rule);border-radius:14px;margin-bottom:14px;overflow:hidden;
+  background-image:linear-gradient(to right,transparent 46px,var(--margin) 46px,var(--margin) 47px,transparent 47px)}
+.dayhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:12px 14px 8px 58px;border-bottom:1px solid var(--rule)}
+.dayhead h3{margin:0;font-size:16px;font-weight:700}
+.dayhead .tot{font-size:14px;color:var(--muted);text-align:right}
+.items{list-style:none;margin:0;padding:0}
+.items li{display:flex;align-items:center;gap:10px;padding:9px 10px 9px 58px;border-bottom:1px solid var(--rule);min-height:44px}
+.items .note{flex:1;min-width:0;overflow-wrap:anywhere}
+.items .amt{font-weight:600;white-space:nowrap}
+.amt.o{color:var(--out)} .amt.i{color:var(--in)}
+.del{background:none;border:0;color:var(--muted);cursor:pointer;padding:4px 6px;border-radius:6px;font-size:18px;line-height:1}
+.del:hover{color:var(--out)}
+.edit{background:none;border:0;color:var(--muted);cursor:pointer;padding:4px 6px;border-radius:6px;font-size:16px;line-height:1}
+.edit:hover{color:var(--ink)}
+.items li.editing{background:color-mix(in srgb,var(--focus) 12%,transparent)}
+.card.editing{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
+.formhead{margin:0;font-weight:700}
+.due{border:1px dashed var(--rule);border-radius:10px;padding:10px 12px 12px;margin:0;display:grid;gap:10px}
+.due legend{font-size:13px;color:var(--muted);padding:0 4px}
+.seg{display:flex;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.seg label{flex:1;text-align:center;padding:7px 4px;cursor:pointer;font-weight:600;font-size:14px;color:var(--muted)}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--ink);color:var(--sheet)}
+.seg label:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:-2px}
+.owed{margin:6px 0 0;font-size:17px}
+.owed b{font-weight:700;color:var(--focus)}
+.tag{display:block;font-size:13px;color:var(--focus);margin-top:2px}
+.tag.done{color:var(--muted)}
+.tag button{background:none;border:0;padding:0;margin-left:6px;color:inherit;text-decoration:underline;cursor:pointer;font-size:13px}
+.pending{margin-top:28px}
+.pending h2{font-size:20px;font-weight:700;margin:0 4px 10px}
+.plist{list-style:none;margin:0;padding:0;background:var(--sheet);border:1px solid var(--rule);border-radius:14px;overflow:hidden}
+.plist li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--rule)}
+.plist li:last-child{border-bottom:0}
+.plist .who{flex:1;min-width:0;overflow-wrap:anywhere}
+.plist .who small{display:block;color:var(--muted);font-size:13px}
+.plist .amt{font-weight:700;color:var(--focus);white-space:nowrap}
+.paid{background:none;border:1px solid var(--rule);border-radius:8px;padding:6px 10px;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
+.paid:hover{border-color:var(--in);color:var(--in)}
+.prow{display:grid;grid-template-columns:1fr 120px auto;gap:8px;align-items:center}
+.prow input{background:var(--field);border:1px solid var(--rule);border-radius:10px;padding:9px 10px;width:100%;min-width:0}
+.prow .rm{background:none;border:0;color:var(--muted);cursor:pointer;font-size:18px;padding:4px 6px;border-radius:6px}
+.prow .rm:hover{color:var(--out)}
+.prow.settled input{opacity:.6}
+.dueTop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.dueLeft{font-size:13px;color:var(--muted);margin:0}
+.dueLeft.err{color:var(--out)}
+.addp{background:none;border:1px dashed var(--rule);border-radius:10px;padding:8px;font-weight:600;font-size:14px;cursor:pointer;color:var(--ink)}
+.addp:disabled{opacity:.45;cursor:default}
+.close{display:flex;justify-content:space-between;padding:10px 14px 12px 58px;font-weight:700}
+.close span:first-child{font-weight:500;color:var(--muted)}
+.close .neg{color:var(--out)}
+.empty{color:var(--muted);padding:8px 4px}
+details{margin-top:28px;background:var(--sheet);border:1px solid var(--rule);border-radius:14px;padding:12px 16px}
+summary{cursor:pointer;font-weight:600}
+details .row{margin-top:12px}
+details p{font-size:14px;color:var(--muted);margin:12px 0}
+.cats{display:flex;flex-wrap:wrap;gap:6px;border:0;padding:0;margin:0}
+.cats legend{font-size:13px;color:var(--muted);padding:0;margin-bottom:6px}
+.cats label{border:1px solid var(--rule);border-radius:999px;padding:5px 11px;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer}
+.cats input{position:absolute;opacity:0;pointer-events:none}
+.cats label:has(input:checked){background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+.cats label:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.cat{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.month{margin-top:28px}
+.mhead{display:flex;align-items:center;justify-content:space-between;margin:0 4px 10px}
+.mhead h2{font-size:20px;font-weight:700;margin:0}
+.mnav{display:flex;gap:4px}
+.mnav button{background:none;border:1px solid var(--rule);border-radius:8px;width:34px;height:34px;cursor:pointer;font-size:18px;line-height:1}
+.mnav button:disabled{opacity:.35;cursor:default}
+.mbox{background:var(--sheet);border:1px solid var(--rule);border-radius:14px;padding:14px 16px;display:grid;gap:10px}
+.msum{margin:0;font-size:17px}
+.msum b{font-weight:800}
+.msum .over{color:var(--out)} .msum .left{color:var(--in)}
+.mbar{height:8px;border-radius:99px;background:var(--rule);overflow:hidden}
+.mbar i{display:block;height:100%;background:var(--ink);border-radius:99px}
+.mbar.over i{background:var(--out)}
+.clist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.clist li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline}
+.clist .cn{font-weight:600}
+.clist .ca{font-weight:600;white-space:nowrap}
+.clist .ca small{color:var(--muted);font-weight:500;margin-left:6px}
+.clist .cb{grid-column:1/-1;height:6px;border-radius:99px;background:color-mix(in srgb,var(--rule) 60%,transparent);overflow:hidden}
+.clist .cb i{display:block;height:100%;background:var(--focus);border-radius:99px}
+@media (max-width:420px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Connect screen -->
+  <section id="connect" hidden>
+    <div class="top"><h1>Daily expenses</h1><div class="big" style="font-size:36px">Connect your data</div>
+      <p class="today">Your expenses are saved to a JSON file in your private GitHub repository. This device remembers these details until you disconnect.</p></div>
+    <form id="connectForm" class="card" autocomplete="off">
+      <div class="row">
+        <label class="f"><span>GitHub username</span><input id="cOwner" required="" autocapitalize="off" spellcheck="false"></label>
+        <label class="f"><span>Data repository</span><input id="cRepo" required="" value="expense-data" autocapitalize="off" spellcheck="false"></label>
+      </div>
+      <div class="row">
+        <label class="f"><span>File</span><input id="cPath" required="" value="expenses.json" autocapitalize="off" spellcheck="false"></label>
+        <label class="f"><span>Branch</span><input id="cBranch" required="" value="main" autocapitalize="off" spellcheck="false"></label>
+      </div>
+      <label class="f"><span>Access token</span><input id="cToken" type="password" required="" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></label>
+      <button class="btn" id="connectBtn" type="submit">Connect</button>
+      <p class="status" id="connectStatus" role="status"></p>
+    </form>
+  </section>
+
+  <!-- App -->
+  <section id="app" hidden>
+    <header class="top">
+      <h1>Balance today</h1>
+      <div class="big" id="balance"></div>
+      <p class="today" id="todayLine"></p>
+      <p class="owed" id="owedLine">To get back later <b id="owedTotal"></b></p>
+      <p class="status" id="status" role="status"></p>
+    </header>
+
+    <form id="form" class="card" autocomplete="off">
+      <p class="formhead" id="formHead" hidden="">Edit entry</p>
+      <div class="kind" role="radiogroup" aria-label="Type">
+        <label><input type="radio" name="kind" value="out" checked=""><span>Spent</span></label>
+        <label class="in"><input type="radio" name="kind" value="in"><span>Received</span></label>
+      </div>
+      <div class="row">
+        <label class="f amount"><span>Amount</span><input id="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required="" placeholder="0"></label>
+        <label class="f"><span>Date</span><input id="date" type="date" required=""></label>
+      </div>
+      <label class="f"><span>What for</span><input id="note" type="text" maxlength="120" placeholder="Groceries, petrol, salary…"></label>
+      <fieldset class="cats" id="catBox">
+        <legend>Category</legend>
+      </fieldset>
+      <fieldset class="due" id="dueBox">
+        <legend>Money to get back</legend>
+        <div id="dueRows" style="display:grid;gap:8px"></div>
+        <div class="dueTop">
+          <p class="dueLeft" id="dueLeft" aria-live="polite">Paid for someone else? Add who owes you and how much.</p>
+        </div>
+        <button class="addp" id="addPerson" type="button" disabled="">+ Add a person</button>
+      </fieldset>
+      <button class="btn" id="saveBtn" type="submit">Add entry</button>
+      <button class="link" id="cancelEdit" type="button" hidden="">Cancel editing</button>
+    </form>
+
+    <section class="pending" id="pending" aria-labelledby="ph">
+      <h2 id="ph">Waiting to get back</h2>
+      <ul class="plist" id="pendingList"></ul>
+    </section>
+
+    <section class="month" aria-labelledby="mh">
+      <div class="mhead">
+        <h2 id="mh">November by category</h2>
+        <div class="mnav"><button type="button" id="mPrev" aria-label="Previous month">‹</button><button type="button" id="mNext" aria-label="Next month">›</button></div>
+      </div>
+      <div class="mbox">
+        <p class="msum" id="mSum"></p>
+        <div class="mbar" id="mBar" hidden><i></i></div>
+        <ul class="clist" id="cList"></ul>
+      </div>
+    </section>
+
+    <section class="ledger" aria-labelledby="lh">
+      <h2 id="lh">Day by day</h2>
+      <div id="days"></div>
+    </section>
+
+    <details>
+      <summary>Settings</summary>
+      <div class="row">
+        <label class="f"><span>Starting balance</span><input id="opening" type="number" step="0.01" inputmode="decimal" placeholder="0"></label>
+        <label class="f"><span>Currency symbol</span><input id="cur" type="text" maxlength="4" placeholder="₹"></label>
+      </div>
+      <div class="row">
+        <label class="f"><span>Monthly salary</span><input id="salary" type="number" step="0.01" inputmode="decimal" placeholder="0"></label>
+      </div>
+      <p>The starting balance is the money you had before your first entry. Salary is used to show how much of it each month's spending takes. Changes save when you leave the field.</p>
+      <button class="link" id="refreshBtn" type="button">Reload from GitHub</button>
+      <p></p>
+      <button class="link" id="disconnectBtn" type="button">Disconnect this device</button>
+    </details>
+  </section>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const CFG_KEY = "expenses-github-config";
+  const EMPTY = () => ({ opening: 0, cur: "₹", entries: [] });
+  let cfg = null, data = EMPTY(), sha = null, chain = Promise.resolve(), editingId = null;
+
+  /* ---------- helpers ---------- */
+  const pad = n => String(n).padStart(2,"0");
+  const ymd = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  const todayStr = () => ymd(new Date());
+  const fmt = n => (n < 0 ? "−" : "") + data.cur +
+    Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  const round2 = n => Math.round(n*100)/100;
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+  function setStatus(t, err){ const s=$("status"); s.textContent=t||""; s.classList.toggle("err",!!err); }
+  function b64encode(str){ const bytes=new TextEncoder().encode(str); let bin=""; for(const b of bytes) bin+=String.fromCharCode(b); return btoa(bin); }
+  function b64decode(b64){ const bin=atob(b64.replace(/\n/g,"")); const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0)); return new TextDecoder().decode(bytes); }
+  function dayLabel(ds){
+    const [y,m,d]=ds.split("-").map(Number), dt=new Date(y,m-1,d);
+    const yest=new Date(); yest.setDate(yest.getDate()-1);
+    const base=dt.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short",year:y===new Date().getFullYear()?undefined:"numeric"});
+    return ds===todayStr() ? "Today, "+base : ds===ymd(yest) ? "Yesterday, "+base : base;
+  }
+
+  /* ---------- categories ---------- */
+  const CATS = [
+    ["bills","Rent & bills"],["food","Food"],["travel","Travel & petrol"],["shopping","Shopping"],
+    ["family","Family"],["subs","Subscriptions"],["fun","Sports & fun"],["oneoff","One-time"],["other","Other"]
+  ];
+  const catName = id => (CATS.find(c => c[0] === id) || CATS[CATS.length-1])[1];
+  // First matching rule wins, so the order matters.
+  const RULES = [
+    ["bills",   /house rent|\brent -|current bill|electric|water can|recharge|talk ?time|\bsim\b|wifi|broadband|gas cylinder/],
+    ["subs",    /netflix|youtube|zee5|google storage|google one|prime|hotstar|spotify|claude|chatgpt|subscription/],
+    ["oneoff",  /gift|\blent\b|loan|marriage|wedding|donation|deposit|doctor|medicine|hospital|racket/],
+    ["shopping",/amazon|ikea|flipkart|myntra|meesho|dmart|materials|speaker|\bbag\b|light|\bmotor\b|surf|soap|scrubber|mug|toy|power bank|cable|cabel/],
+    ["food",    /milk|curd|tiffin|lunch|dinner|breakfast|dosa|bonda|biryani|rice|noodles|panipuri|snack|cake|juice|horlicks|coconut water|badam|buttermilk|batani|vegetable|onion|oninon|tomato|cauliflower|banana|chakodi|pappu|sambar|oil|chilli|meals|fruit|drink|water ?bottle|\btea\b|coffee|hotel|hote\b|sweets|food/],
+    ["travel",  /petrol|rapido|\bbus\b|train|\bauto\b|\bcab\b|uber|\bola\b|metro|scooty|ticket|toll|parking|superfast|express|\bto (mcl|ndkd|lpi|mgbs)\b/],
+    ["oneoff",  /repair|servic|advance/],
+    ["fun",     /badminton|court|cycle|movie|cinema|gym/],
+    ["family",  /dady|daddy|\bdad\b|amma|ammuma|\bmom\b|nanna/]
+  ];
+  function guessCat(note){
+    const n = (note || "").toLowerCase();
+    for (const [id, re] of RULES) if (re.test(n)) return id;
+    return "other";
+  }
+  const catOf = e => e.cat || guessCat(e.note);
+  let catTouched = false;
+  let viewMonth = null; // "YYYY-MM"; null = current month
+  const monthKey = d => d.slice(0,7);
+  function setCatUI(id){ const r = document.querySelector('input[name="cat"][value="' + id + '"]'); if (r) r.checked = true; }
+  function pickedCat(){ const r = document.querySelector('input[name="cat"]:checked'); return r ? r.value : guessCat($("note").value); }
+
+  /* ---------- GitHub storage ---------- */
+  function apiUrl(){ return `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${cfg.path.split("/").map(encodeURIComponent).join("/")}`; }
+  function headers(extra){ return Object.assign({ "Authorization": "Bearer " + cfg.token, "X-GitHub-Api-Version": "2022-11-28" }, extra||{}); }
+
+  async function explain(res){
+    if (res.status === 401) return "GitHub rejected the token. It may be wrong or expired. Disconnect and connect again with a new token.";
+    if (res.status === 403) return "The token can’t access this repository. Give it Contents: Read and write on the data repository.";
+    if (res.status === 404) return "Repository or branch not found. Check the username, repository and branch names, and that the token includes this repository.";
+    let msg = ""; try { msg = (await res.json()).message || ""; } catch {}
+    return "GitHub error " + res.status + (msg ? ": " + msg : "") + ".";
+  }
+
+  // Returns {data, sha}; data is EMPTY() when the file doesn't exist yet.
+  async function pull(){
+    const res = await fetch(apiUrl() + "?ref=" + encodeURIComponent(cfg.branch) + "&t=" + Date.now(),
+      { headers: headers({ "Accept": "application/vnd.github+json" }), cache: "no-store" });
+    if (res.status === 404){
+      // Distinguish "file missing" from "repo missing"
+      const repoRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`, { headers: headers() });
+      if (repoRes.ok) return { data: EMPTY(), sha: null };
+      throw new Error(await explain(repoRes));
+    }
+    if (!res.ok) throw new Error(await explain(res));
+    const meta = await res.json();
+    let text;
+    if (meta.content) text = b64decode(meta.content);
+    else { // files over 1 MB come without inline content
+      const raw = await fetch(apiUrl() + "?ref=" + encodeURIComponent(cfg.branch), { headers: headers({ "Accept": "application/vnd.github.raw+json" }), cache: "no-store" });
+      if (!raw.ok) throw new Error(await explain(raw));
+      text = await raw.text();
+    }
+    let parsed;
+    try { parsed = JSON.parse(text); } catch { throw new Error("The data file isn’t valid JSON. Fix or remove it on GitHub, then reload."); }
+    return { data: Object.assign(EMPTY(), parsed), sha: meta.sha };
+  }
+
+  async function push(newData, currentSha, message){
+    const body = { message, content: b64encode(JSON.stringify(newData, null, 1) + "\n"), branch: cfg.branch };
+    if (currentSha) body.sha = currentSha;
+    const res = await fetch(apiUrl(), { method: "PUT", headers: headers({ "Accept": "application/vnd.github+json", "Content-Type": "application/json" }), body: JSON.stringify(body) });
+    if (res.status === 409 || res.status === 422) return { conflict: true };
+    if (!res.ok) throw new Error(await explain(res));
+    return { sha: (await res.json()).content.sha };
+  }
+
+  // Apply a change to the latest file on GitHub; retry if another device saved in between.
+  function commit(apply, message){
+    apply(data); render(); // show it right away
+    const job = async () => {
+      setStatus("Saving…");
+      for (let attempt = 0; attempt < 4; attempt++){
+        const latest = await pull();
+        apply(latest.data);
+        const r = await push(latest.data, latest.sha, message);
+        if (!r.conflict){ data = latest.data; sha = r.sha; render(); setStatus("Saved"); setTimeout(()=>{ if ($("status").textContent==="Saved") setStatus(""); }, 1500); return; }
+        await new Promise(ok => setTimeout(ok, 400 + Math.random()*600));
+      }
+      throw new Error("Couldn’t save because the file kept changing. Reload and try again.");
+    };
+    chain = chain.then(job).catch(err => { setStatus(err.message, true); return reload(); });
+    return chain;
+  }
+
+  async function reload(){
+    try {
+      const r = await pull(); data = r.data; sha = r.sha; render();
+      if (!$("status").classList.contains("err")) setStatus("");
+    } catch (err){ setStatus(err.message, true); }
+  }
+
+  /* ---------- rendering ---------- */
+  function render(){
+    if (document.activeElement !== $("opening")) $("opening").value = data.opening || "";
+    if (document.activeElement !== $("cur")) $("cur").value = data.cur;
+    if (document.activeElement !== $("salary")) $("salary").value = data.salary || "";
+
+    const byDay = new Map();
+    for (const e of data.entries){ if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); }
+    let run = Number(data.opening) || 0;
+    const rows = [...byDay.keys()].sort().map(d => {
+      const list = byDay.get(d).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+      let inn = 0, out = 0;
+      for (const e of list){ if (e.kind === "in") inn += e.amount; else out += e.amount; }
+      run = round2(run + inn - out);
+      return { d, list, inn: round2(inn), out: round2(out), close: run };
+    });
+
+    const t = todayStr();
+    let bal = Number(data.opening) || 0;
+    for (const r of rows) if (r.d <= t) bal = r.close;
+    $("balance").textContent = fmt(bal);
+    $("balance").classList.toggle("neg", bal < 0);
+    const tr = rows.find(r => r.d === t);
+    const line = $("todayLine"); line.textContent = "";
+    [["Spent today ", tr ? tr.out : 0, "o"], ["   Received ", tr ? tr.inn : 0, "i"]].forEach(([l,v,c]) => {
+      line.append(l); const b = document.createElement("b"); b.className = c; b.textContent = fmt(v); line.append(b);
+    });
+
+    // Money to get back: each unsettled person on spent entries
+    const pend = [];
+    for (const e of data.entries) if (e.kind !== "in") for (const du of duesOf(e)) if (!du.settled) pend.push({ e, du });
+    pend.sort((x,y) => x.e.date < y.e.date ? -1 : x.e.date > y.e.date ? 1 : (x.e.createdAt||0)-(y.e.createdAt||0));
+    const owed = round2(pend.reduce((s,p) => s + (Number(p.du.amount)||0), 0));
+    $("owedLine").hidden = owed <= 0;
+    $("owedTotal").textContent = fmt(owed);
+    $("pending").hidden = !pend.length;
+    const pl = $("pendingList"); pl.textContent = "";
+    for (const { e, du } of pend){
+      const li = document.createElement("li");
+      const who = document.createElement("div"); who.className = "who";
+      who.textContent = du.from || "Someone";
+      const sm = document.createElement("small");
+      sm.textContent = (e.note || "Expense") + ", " + dayLabel(e.date) + (du.amount < e.amount ? " (of " + fmt(e.amount) + ")" : "");
+      who.append(sm);
+      const a = document.createElement("span"); a.className = "amt"; a.textContent = fmt(du.amount);
+      const b = document.createElement("button"); b.className = "paid"; b.type = "button"; b.textContent = "Mark as paid";
+      b.setAttribute("aria-label", "Mark " + fmt(du.amount) + " from " + (du.from || "someone") + " as paid");
+      b.onclick = () => setPaid(e.id, du.id, true);
+      li.append(who, a, b); pl.append(li);
+    }
+
+    renderMonth();
+
+    const host = $("days"); host.textContent = "";
+    if (!rows.length){ const p=document.createElement("p"); p.className="empty"; p.textContent="No entries yet. Add your first one above."; host.append(p); return; }
+    for (const r of rows.slice().reverse()){
+      const box = document.createElement("article"); box.className = "day";
+      const head = document.createElement("div"); head.className = "dayhead";
+      const h = document.createElement("h3"); h.textContent = dayLabel(r.d);
+      const tot = document.createElement("div"); tot.className = "tot";
+      tot.textContent = "Out " + fmt(r.out) + (r.inn ? "   In " + fmt(r.inn) : "");
+      head.append(h, tot);
+      const ul = document.createElement("ul"); ul.className = "items";
+      for (const e of r.list){
+        const li = document.createElement("li");
+        const n = document.createElement("span"); n.className = "note"; n.textContent = e.note || (e.kind === "in" ? "Money received" : "Expense");
+        const a = document.createElement("span"); a.className = "amt " + (e.kind === "in" ? "i" : "o"); a.textContent = (e.kind === "in" ? "+" : "−") + fmt(e.amount);
+        if (e.id === editingId) li.className = "editing";
+        if (e.kind !== "in") for (const du of duesOf(e)){
+          const tg = document.createElement("span");
+          const from = du.from ? " from " + du.from : "";
+          if (du.settled){
+            tg.className = "tag done"; tg.textContent = "Paid back " + fmt(du.amount) + from;
+            const u = document.createElement("button"); u.type = "button"; u.textContent = "Undo";
+            u.setAttribute("aria-label", "Mark " + (du.from || "this") + " as not paid back"); u.onclick = () => setPaid(e.id, du.id, false);
+            tg.append(u);
+          } else {
+            tg.className = "tag"; tg.textContent = "To get back " + fmt(du.amount) + from;
+          }
+          n.append(tg);
+        }
+        if (e.kind !== "in"){ const c = document.createElement("span"); c.className = "cat"; c.textContent = catName(catOf(e)); n.append(c); }
+        const ed = document.createElement("button"); ed.className = "edit"; ed.type = "button"; ed.textContent = "✎";
+        ed.setAttribute("aria-label", "Edit " + n.textContent + " " + a.textContent);
+        ed.onclick = () => startEdit(e);
+        const del = document.createElement("button"); del.className = "del"; del.type = "button"; del.textContent = "×";
+        del.setAttribute("aria-label", "Delete " + n.textContent + " " + a.textContent);
+        del.onclick = () => { if (!confirm("Delete this entry?")) return; if (e.id === editingId) resetForm(); commit(d => { d.entries = d.entries.filter(x => x.id !== e.id); }, "Delete expense entry"); };
+        li.append(n, a, ed, del); ul.append(li);
+      }
+      const close = document.createElement("div"); close.className = "close";
+      const l = document.createElement("span"); l.textContent = "Balance at end of day";
+      const v = document.createElement("span"); v.textContent = fmt(r.close); if (r.close < 0) v.className = "neg";
+      close.append(l, v);
+      box.append(head, ul, close); host.append(box);
+    }
+  }
+
+  /* ---------- month by category ---------- */
+  function renderMonth(){
+    const months = [...new Set(data.entries.map(e => monthKey(e.date)))].sort();
+    const cur = monthKey(todayStr());
+    if (!months.includes(cur)) months.push(cur);
+    months.sort();
+    if (!viewMonth || !months.includes(viewMonth)) viewMonth = cur;
+    const i = months.indexOf(viewMonth);
+    $("mPrev").disabled = i <= 0; $("mNext").disabled = i >= months.length - 1;
+    $("mPrev").onclick = () => { viewMonth = months[i-1]; renderMonth(); };
+    $("mNext").onclick = () => { viewMonth = months[i+1]; renderMonth(); };
+    const [y,m] = viewMonth.split("-").map(Number);
+    const mLabel = new Date(y, m-1, 1).toLocaleDateString(undefined, { month: "long", year: y === new Date().getFullYear() ? undefined : "numeric" });
+    $("mh").textContent = mLabel + " by category";
+
+    const totals = new Map(); let out = 0, inn = 0;
+    for (const e of data.entries){
+      if (monthKey(e.date) !== viewMonth) continue;
+      if (e.kind === "in"){ inn += e.amount; continue; }
+      out += e.amount; const c = catOf(e); totals.set(c, (totals.get(c) || 0) + e.amount);
+    }
+    out = round2(out); inn = round2(inn);
+    const sal = Number(data.salary) || 0;
+    const sum = $("mSum"); sum.textContent = "";
+    const b = document.createElement("b"); b.textContent = fmt(out);
+    sum.append("Spent ", b);
+    if (sal > 0){
+      sum.append(" of " + fmt(sal) + " salary · ");
+      const diff = round2(sal - out), s = document.createElement("span");
+      s.className = diff < 0 ? "over" : "left"; s.textContent = diff < 0 ? "over by " + fmt(-diff) : fmt(diff) + " left";
+      sum.append(s);
+      const bar = $("mBar"); bar.hidden = false; bar.classList.toggle("over", diff < 0);
+      bar.firstElementChild.style.width = Math.min(100, out / sal * 100) + "%";
+    } else $("mBar").hidden = true;
+    if (inn) sum.append(" · Received " + fmt(inn));
+
+    const list = $("cList"); list.textContent = "";
+    const sorted = [...totals.entries()].sort((a,b) => b[1] - a[1]);
+    if (!sorted.length){ const li = document.createElement("li"); li.className = "empty"; li.textContent = "No spending this month yet."; list.append(li); return; }
+    const top = sorted[0][1];
+    for (const [c, v] of sorted){
+      const li = document.createElement("li");
+      const n = document.createElement("span"); n.className = "cn"; n.textContent = catName(c);
+      const a = document.createElement("span"); a.className = "ca"; a.textContent = fmt(round2(v));
+      const pc = document.createElement("small"); pc.textContent = Math.round(v / out * 100) + "%"; a.append(pc);
+      const bar = document.createElement("div"); bar.className = "cb";
+      const fill = document.createElement("i"); fill.style.width = (v / top * 100) + "%"; bar.append(fill);
+      li.append(n, a, bar); list.append(li);
+    }
+  }
+
+  /* ---------- money to get back ---------- */
+  // Older entries may have a single "due"; newer ones have a "dues" list. Both read the same way.
+  function duesOf(e){
+    if (Array.isArray(e.dues)) return e.dues;
+    if (e.due) return [{ id: "d0", from: e.due.from || "", amount: Number(e.due.amount)||0, settled: !!e.due.settled, settledAt: e.due.settledAt || null }];
+    return [];
+  }
+  const entryAmount = () => round2(parseFloat($("amount").value) || 0);
+  const rows = () => [...$("dueRows").querySelectorAll(".prow")];
+  const rowAmt = r => round2(parseFloat(r.querySelector(".pAmt").value) || 0);
+
+  function updateLimits(changedRow){
+    const total = entryAmount(), list = rows();
+    let sum = 0;
+    for (const r of list){
+      const others = round2(list.reduce((s,x) => x === r ? s : s + rowAmt(x), 0));
+      const max = round2(Math.max(0, total - others));
+      const inp = r.querySelector(".pAmt");
+      inp.max = max;
+      if (r === changedRow && rowAmt(r) > max){ inp.value = max || ""; }
+      sum += rowAmt(r);
+    }
+    sum = round2(sum);
+    const left = round2(total - sum), el = $("dueLeft");
+    el.classList.toggle("err", left < 0);
+    if (!list.length) el.textContent = "Paid for someone else? Add who owes you and how much.";
+    else if (!total) el.textContent = "Enter the amount spent first.";
+    else if (left < 0) el.textContent = "That’s " + fmt(-left) + " more than you spent. Lower an amount.";
+    else if (left === 0) el.textContent = "Total to get back " + fmt(sum) + ". Nothing left as your share.";
+    else el.textContent = "Total to get back " + fmt(sum) + ". Your share " + fmt(left) + ".";
+    $("addPerson").disabled = !total || left <= 0;
+  }
+
+  function addRow(du){
+    const r = document.createElement("div"); r.className = "prow";
+    r.dataset.id = du.id || newId();
+    if (du.settled){ r.dataset.settled = "1"; r.dataset.settledAt = du.settledAt || ""; r.classList.add("settled"); }
+    const name = document.createElement("input"); name.className = "pFrom"; name.type = "text"; name.maxLength = 60;
+    name.placeholder = "Name"; name.value = du.from || ""; name.setAttribute("aria-label", "From whom");
+    const amt = document.createElement("input"); amt.className = "pAmt"; amt.type = "number"; amt.inputMode = "decimal";
+    amt.step = "0.01"; amt.min = "0.01"; amt.placeholder = "0"; amt.value = du.amount || ""; amt.setAttribute("aria-label", "Amount to get back");
+    amt.addEventListener("input", () => updateLimits(r));
+    const rm = document.createElement("button"); rm.className = "rm"; rm.type = "button"; rm.textContent = "×";
+    rm.setAttribute("aria-label", "Remove this person");
+    rm.onclick = () => { r.remove(); updateLimits(); };
+    r.append(name, amt, rm);
+    $("dueRows").append(r);
+    updateLimits();
+    return r;
+  }
+  $("addPerson").addEventListener("click", () => {
+    const total = entryAmount();
+    if (!total){ $("amount").focus(); updateLimits(); return; }
+    const left = round2(total - rows().reduce((s,r) => s + rowAmt(r), 0));
+    if (left <= 0) return;
+    addRow({ amount: left }).querySelector(".pFrom").focus();
+  });
+  $("amount").addEventListener("input", () => updateLimits());
+
+  function syncDueUI(){
+    const isOut = document.querySelector('input[name="kind"]:checked').value !== "in";
+    $("dueBox").hidden = !isOut;
+    $("catBox").hidden = !isOut;
+  }
+  // Category chips
+  for (const [id, name] of CATS){
+    const l = document.createElement("label");
+    const r = document.createElement("input"); r.type = "radio"; r.name = "cat"; r.value = id;
+    r.addEventListener("change", () => { catTouched = true; });
+    const s = document.createElement("span"); s.textContent = name;
+    l.append(r, s); $("catBox").append(l);
+  }
+  // Until you tap a chip, the category follows what you type in "What for"
+  $("note").addEventListener("input", () => { if (!catTouched) setCatUI(guessCat($("note").value)); });
+  document.querySelectorAll('input[name="kind"]').forEach(r => r.addEventListener("change", syncDueUI));
+  function setDueForm(dues){
+    $("dueRows").textContent = "";
+    for (const du of dues || []) addRow(du);
+    syncDueUI(); updateLimits();
+  }
+  // Reads the people; returns undefined if invalid, otherwise a list (possibly empty).
+  function readDues(amount){
+    if (document.querySelector('input[name="kind"]:checked').value === "in") return [];
+    const out = [];
+    for (const r of rows()){
+      const a = rowAmt(r), from = r.querySelector(".pFrom").value.trim();
+      if (!a && !from) continue; // empty row, ignore
+      if (!(a > 0)){ setStatus("Enter how much " + (from || "this person") + " owes you.", true); r.querySelector(".pAmt").focus(); return undefined; }
+      out.push({ id: r.dataset.id, from, amount: a, settled: r.dataset.settled === "1", settledAt: r.dataset.settledAt || null });
+    }
+    const sum = round2(out.reduce((s,d) => s + d.amount, 0));
+    if (sum > amount){ setStatus("Money to get back (" + fmt(sum) + ") is more than you spent (" + fmt(amount) + ").", true); return undefined; }
+    return out;
+  }
+  function setPaid(entryId, dueId, paid){
+    commit(d => {
+      const x = d.entries.find(y => y.id === entryId);
+      if (!x) return;
+      const list = duesOf(x).map(du => Object.assign({}, du));
+      const du = list.find(z => z.id === dueId);
+      if (!du) return;
+      du.settled = paid; du.settledAt = paid ? todayStr() : null;
+      x.dues = list; delete x.due;
+    }, (paid ? "Paid back by " : "Not paid back yet: ") + (((duesOf(data.entries.find(y => y.id === entryId) || {}).find(z => z.id === dueId)) || {}).from || "someone"));
+  }
+
+  /* ---------- editing ---------- */
+  function startEdit(e){
+    editingId = e.id;
+    $("amount").value = e.amount;
+    $("date").value = e.date;
+    $("note").value = e.note || "";
+    document.querySelector('input[name="kind"][value="' + (e.kind === "in" ? "in" : "out") + '"]').checked = true;
+    setDueForm(e.kind !== "in" ? duesOf(e) : []);
+    setCatUI(catOf(e)); catTouched = !!e.cat;
+    $("formHead").hidden = false; $("cancelEdit").hidden = false;
+    $("saveBtn").textContent = "Save changes";
+    $("form").classList.add("editing");
+    render();
+    $("form").scrollIntoView({ behavior: "smooth", block: "center" });
+    $("amount").focus({ preventScroll: true });
+  }
+  function resetForm(){
+    editingId = null;
+    $("amount").value = ""; $("note").value = ""; $("date").value = todayStr();
+    document.querySelector('input[name="kind"][value="out"]').checked = true;
+    setDueForm([]);
+    catTouched = false; setCatUI("other");
+    $("formHead").hidden = true; $("cancelEdit").hidden = true;
+    $("saveBtn").textContent = "Add entry";
+    $("form").classList.remove("editing");
+    render();
+  }
+  $("cancelEdit").addEventListener("click", resetForm);
+
+  /* ---------- events ---------- */
+  $("form").addEventListener("submit", ev => {
+    ev.preventDefault();
+    const amount = round2(parseFloat($("amount").value));
+    if (!(amount > 0)){ $("amount").focus(); return; }
+    const dues = readDues(amount);
+    if (dues === undefined) return;
+    if (editingId){
+      const id = editingId;
+      const changes = { date: $("date").value || todayStr(), kind: document.querySelector('input[name="kind"]:checked').value,
+        amount, note: $("note").value.trim() };
+      const editCat = changes.kind === "in" ? null : pickedCat();
+      resetForm();
+      let found = true;
+      commit(d => {
+        const x = d.entries.find(y => y.id === id);
+        if (!x){ found = false; return; }
+        Object.assign(x, changes);
+        if (editCat) x.cat = editCat; else delete x.cat;
+        // Keep "paid back" marks made on another device meanwhile
+        const prev = duesOf(x);
+        const merged = dues.map(du => { const p = prev.find(z => z.id === du.id); return p && p.settled && !du.settled ? Object.assign({}, du, { settled: true, settledAt: p.settledAt }) : Object.assign({}, du); });
+        delete x.due;
+        if (merged.length) x.dues = merged; else delete x.dues;
+      }, "Edit entry: " + (changes.kind === "in" ? "Received " : "Spent ") + changes.amount + (changes.note ? " – " + changes.note : ""))
+        .then(() => { if (!found) setStatus("That entry was deleted on another device, so the edit wasn’t saved.", true); });
+      return;
+    }
+    const entry = { id: newId(), date: $("date").value || todayStr(), kind: document.querySelector('input[name="kind"]:checked').value,
+      amount, note: $("note").value.trim(), createdAt: Date.now() };
+    if (entry.kind !== "in") entry.cat = pickedCat();
+    if (dues.length) entry.dues =dues.map(du => Object.assign({}, du, { settled: false, settledAt: null }));
+    commit(d => { if (!d.entries.some(x => x.id === entry.id)) d.entries.push(entry); },
+      (entry.kind === "in" ? "Received " : "Spent ") + entry.amount + (entry.note ? " – " + entry.note : ""));
+    $("amount").value = ""; $("note").value = ""; setDueForm([]); catTouched = false; setCatUI("other"); $("amount").focus();
+  });
+
+  function saveSettings(){
+    const opening = round2(parseFloat($("opening").value) || 0);
+    const cur = $("cur").value.trim() || "₹";
+    const salary = round2(parseFloat($("salary").value) || 0);
+    if (opening === Number(data.opening) && cur === data.cur && salary === (Number(data.salary) || 0)) return;
+    commit(d => { d.opening = opening; d.cur = cur; d.salary = salary; }, "Update settings");
+  }
+  $("opening").addEventListener("change", saveSettings);
+  $("salary").addEventListener("change", saveSettings);
+  $("cur").addEventListener("change", saveSettings);
+  $("refreshBtn").addEventListener("click", () => { setStatus("Loading…"); reload(); });
+  $("disconnectBtn").addEventListener("click", () => {
+    if (!confirm("Remove the token from this device? Your data stays on GitHub.")) return;
+    try { localStorage.removeItem(CFG_KEY); } catch {}
+    location.reload();
+  });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && cfg) chain = chain.then(reload); });
+
+  $("connectForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    cfg = { owner: $("cOwner").value.trim(), repo: $("cRepo").value.trim(), path: $("cPath").value.trim().replace(/^\/+/,""),
+            branch: $("cBranch").value.trim(), token: $("cToken").value.trim() };
+    $("connectBtn").disabled = true; $("connectStatus").textContent = "Checking access…";
+    try {
+      const r = await pull(); data = r.data; sha = r.sha;
+      try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch {}
+      start();
+    } catch (err){
+      $("connectStatus").textContent = err.message; cfg = null;
+    } finally { $("connectBtn").disabled = false; }
+  });
+
+  function start(){
+    $("connect").hidden = true; $("app").hidden = false;
+    $("date").value = todayStr();
+    setCatUI("other"); syncDueUI();
+    render();
+  }
+
+  /* ---------- boot ---------- */
+  try { cfg = JSON.parse(localStorage.getItem(CFG_KEY)); } catch { cfg = null; }
+  if (cfg && cfg.token){
+    start(); setStatus("Loading…"); reload();
+  } else {
+    cfg = null; $("connect").hidden = false;
+  }
+})();
+</script>
+
+
+</body></html>
